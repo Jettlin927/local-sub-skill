@@ -126,6 +126,37 @@ class VideoAndBatchTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["burned_video"], str(burned))
 
+    def test_folder_batch_does_not_export_existing_translation_as_a_source(self):
+        timing = "00:00:01,000 --> 00:00:02,000"
+        source = self.root / "lesson.en.srt"
+        target = self.root / "lesson.fr.srt"
+        local.write_srt(source, [local.Cue("1", timing, "Good morning")])
+        local.write_srt(target, [local.Cue("1", timing, "Bonjour")])
+        original_target = target.read_bytes()
+        parser = run_batch.build_batch_parser()
+        args = parser.parse_args([
+            str(self.root), "--workspace", str(self.root), "--subtitles-only",
+            "--source", "en", "--target", "fr", "--bilingual", "--ass", "--notes",
+        ])
+
+        with mock.patch.object(run_batch, "translate_srt") as translate:
+            summary = run_batch.run_batch(args)
+        translate.assert_not_called()
+        self.assertTrue(summary["ok"])
+        self.assertEqual(summary["succeeded"], 1)
+        self.assertEqual(summary["items"][0]["source_srt"], str(source.resolve()))
+        self.assertEqual(target.read_bytes(), original_target)
+        self.assertEqual(local.parse_srt(self.root / "lesson.bilingual.srt")[0].text, "Bonjour\nGood morning")
+        for ext in ("ass", "md"):
+            exported = (self.root / f"lesson.bilingual.{ext}").read_text(encoding="utf-8")
+            self.assertIn("Bonjour", exported)
+            self.assertIn("Good morning", exported)
+
+        # The target suffix alone doesn't disqualify a file with no paired input.
+        source.unlink()
+        args.dry_run = True
+        self.assertEqual(run_batch.run_batch(args)["items"][0]["source_srt"], str(target.resolve()))
+
     def test_batch_discovers_sorted_videos_skips_hidden_and_supports_continue_on_error(self):
         (self.root / "ep02.mkv").write_bytes(b"v2")
         (self.root / "ep01.mp4").write_bytes(b"v1")

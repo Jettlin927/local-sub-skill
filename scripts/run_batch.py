@@ -130,6 +130,11 @@ def build_batch_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _standalone_target_path(source: Path, args: argparse.Namespace) -> Path:
+    output_dir = (args.output_dir or source.parent).resolve()
+    return output_dir / derive_target_srt_path(source, target=args.target).name
+
+
 def run_subtitle_job(subtitle_arg: str | Path, args: argparse.Namespace) -> dict:
     """Translate a standalone .srt, .vtt, or .ass/.ssa subtitle file with batch/checkpoint guardrails."""
     workspace = args.workspace.resolve()
@@ -138,8 +143,8 @@ def run_subtitle_job(subtitle_arg: str | Path, args: argparse.Namespace) -> dict
     if not source_sub.is_file():
         raise FileNotFoundError(source_sub)
     source_lang = args.source or args.language
-    output_dir = (args.output_dir or source_sub.parent).resolve()
-    target_srt = output_dir / derive_target_srt_path(source_sub, target=args.target).name
+    target_srt = _standalone_target_path(source_sub, args)
+    output_dir = target_srt.parent
     bilingual_srt = default_bilingual_path(target_srt) if (args.bilingual and not args.skip_translate) else None
     bilingual_ass = default_ass_path(target_srt) if (getattr(args, "ass", False) and not args.skip_translate) else None
     bilingual_md = default_notes_path(target_srt) if (getattr(args, "notes", False) and not args.skip_translate) else None
@@ -244,6 +249,15 @@ def run_batch(args: argparse.Namespace) -> dict:
     folder = Path(args.folder).resolve()
     videos = [] if getattr(args, "subtitles_only", False) else discover_videos(folder, recursive=args.recursive)
     subtitles = discover_standalone_subtitles(folder, recursive=args.recursive, video_paths=videos)
+    if not args.skip_translate:
+        # An existing translation can also look like a standalone input. Keep
+        # language-tagged inputs unless another job in this batch produces them.
+        generated_targets = set()
+        for source in subtitles:
+            target = _standalone_target_path(source, args).resolve()
+            if target != source:
+                generated_targets.add(target)
+        subtitles = [source for source in subtitles if source not in generated_targets]
     jobs: list[tuple[str, Path]] = [("video", v) for v in videos] + [("subtitle", s) for s in subtitles]
     items: list[dict] = []
     succeeded = 0
