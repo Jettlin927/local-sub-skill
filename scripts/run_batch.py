@@ -92,7 +92,7 @@ def build_batch_parser() -> argparse.ArgumentParser:
     parser.add_argument("--recursive", action="store_true", help="Scan subfolders recursively.")
     parser.add_argument("--continue-on-error", action="store_true", help="Keep processing remaining files if one fails.")
     parser.add_argument("--workspace", type=Path, default=DEFAULT_WORKSPACE)
-    parser.add_argument("--output-dir", type=Path, help="Output folder; defaults to each video's folder.")
+    parser.add_argument("--output-dir", type=Path, help="Output folder; recursive batches preserve input subfolders. Defaults to each input's folder.")
     parser.add_argument("--fw-exe", type=Path, default=resolve_default_fw_exe())
     parser.add_argument("--asr-model-dir", type=Path, default=DEFAULT_ASR_MODEL)
     parser.add_argument("--device", default=DEFAULT_DEVICE)
@@ -239,19 +239,72 @@ def run_subtitle_job(subtitle_arg: str | Path, args: argparse.Namespace) -> dict
     }
 
 
+def _plan_recursive_outputs(
+    jobs: list[tuple[str, Path]], args: argparse.Namespace, folder: Path,
+) -> list[tuple[str, Path, argparse.Namespace, dict]]:
+    """Resolve all job destinations before any input can be processed."""
+    output_root = args.output_dir.resolve()
+    owners: dict[Path, Path] = {}
+    planned = []
+    for kind, source in jobs:
+        if not source.is_relative_to(folder):
+            raise ValueError(f"Batch input resolves outside the input folder: {source}")
+        output_dir = (output_root / source.parent.relative_to(folder)).resolve()
+        if not output_dir.is_relative_to(output_root):
+            raise ValueError(f"Batch output directory resolves outside --output-dir: {output_dir}")
+        execute = run_video_pipeline if kind == "video" else run_subtitle_job
+        job_args = argparse.Namespace(**vars(args))
+        job_args.output_dir = output_dir
+        paths = execute(source, argparse.Namespace(**(vars(job_args) | {"dry_run": True})))
+        keys = ["bilingual_srt", "bilingual_ass", "bilingual_md", "muxed_video", "burned_video"]
+        if kind == "video":
+            keys.append("source_srt")
+        if not args.skip_translate:
+            keys.append("target_srt")
+        for key in keys:
+            if not paths.get(key):
+                continue
+            destination = Path(paths[key]).resolve()
+            if not destination.is_relative_to(output_root):
+                raise ValueError(f"Batch output resolves outside --output-dir: {destination}")
+            owner = owners.get(destination)
+            if owner is not None and owner != source:
+                raise ValueError(f"Batch output collision: {destination} is claimed by {owner} and {source}")
+            owners[destination] = source
+        planned.append((kind, source, job_args, paths))
+    return planned
+
+
 def run_batch(args: argparse.Namespace) -> dict:
     """Discover and process all videos and standalone .srt/.vtt subtitles in args.folder."""
     folder = Path(args.folder).resolve()
     videos = [] if getattr(args, "subtitles_only", False) else discover_videos(folder, recursive=args.recursive)
     subtitles = discover_standalone_subtitles(folder, recursive=args.recursive, video_paths=videos)
     jobs: list[tuple[str, Path]] = [("video", v) for v in videos] + [("subtitle", s) for s in subtitles]
+    output_root = args.output_dir.resolve() if args.recursive and args.output_dir else None
+    if output_root is not None and output_root != folder and output_root.is_relative_to(folder):
+        # A rerun must not treat its own exported subtitles or videos as new inputs.
+        videos = [path for path in videos if not path.is_relative_to(output_root)]
+        subtitles = [path for path in subtitles if not path.is_relative_to(output_root)]
+        jobs = [("video", v) for v in videos] + [("subtitle", s) for s in subtitles]
+
     items: list[dict] = []
     succeeded = 0
     failed = 0
-    for idx, (kind, target_path) in enumerate(jobs, 1):
+    batch_error = None
+    planned = [(kind, path, args, None) for kind, path in jobs]
+    if output_root is not None:
+        try:
+            planned = _plan_recursive_outputs(jobs, args, folder)
+        except (OSError, ValueError) as error:
+            batch_error = str(error)
+            planned = []
+
+    for idx, (kind, target_path, job_args, paths) in enumerate(planned, 1):
         print(f"[{idx}/{len(jobs)}] ({kind}) {target_path.name}", flush=True)
         try:
-            res = run_video_pipeline(target_path, args) if kind == "video" else run_subtitle_job(target_path, args)
+            execute = run_video_pipeline if kind == "video" else run_subtitle_job
+            res = paths if args.dry_run and paths is not None else execute(target_path, job_args)
             items.append(res)
             if res.get("ok"):
                 succeeded += 1
@@ -272,7 +325,8 @@ def run_batch(args: argparse.Namespace) -> dict:
         "succeeded": succeeded,
         "failed": failed,
         "cloud": False,
-        "ok": failed == 0 and len(jobs) > 0,
+        "ok": batch_error is None and failed == 0 and len(jobs) > 0,
+        **({"error": batch_error} if batch_error is not None else {}),
         "items": items,
     }
 
