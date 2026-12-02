@@ -57,6 +57,8 @@ npx local-sub-skill run "https://www.youtube.com/watch?v=..." --language en --ex
 npx local-sub-skill batch /path/to/videos --language ko --target zh-Hant --bilingual --ass --notes --continue-on-error
 ```
 
+With `batch --recursive --output-dir out`, outputs keep their input subfolders (for example, `season-2/episode.en.srt` produces `out/season-2/episode.fr.srt` when targeting French). The batch rejects conflicting output paths before writing and ignores the output folder if it is a subfolder of the input. Outputs from older runs that flattened subfolders are not reused for nested inputs; move a translation into the matching subfolder only if you know which source it belongs to.
+
 ### Option B: Zero-Terminal Windows Drag-and-Drop Bundle & macOS/Linux Notes
 - **Windows Drag-and-Drop**: Run `npm run package:bundle` (or `python packaging/package_windows_bundle.py`) to build `dist/local-sub-desktop-win64-v1.8.0.zip` containing `DropVideoOrSrtHere.bat` (drag any video, `.mp3`/`.m4a`/`.wav` audio, `.srt`/`.vtt`/`.ass`/`.ssa`, or folder onto the icon to generate `.zh.srt`, `.bilingual.srt`, `.bilingual.ass`, and `.bilingual.md`, plus auto-extract embedded tracks via `ffmpeg` when available) and `LaunchGUI.bat` (with installed Ollama model picker, subtitle timestamp offset, & `.burned.mp4` hardsub burn-in toggle).
 - **macOS / Linux**: If `faster-whisper-xxl` is not installed, `run` and `batch` automatically fall back to Python `faster-whisper` (`pip install faster-whisper`) and default to CPU `int8` on macOS Apple Silicon / non-CUDA machines.
