@@ -585,6 +585,7 @@ def _run_translation_stage(
                 bilingual_path=bilingual_srt,
                 ass_path=bilingual_ass,
                 notes_path=bilingual_md,
+                shift_seconds=shift_val,
                 order=run_args.bilingual_order,
                 force=bool(run_args.force or run_args.force_translate),
             )

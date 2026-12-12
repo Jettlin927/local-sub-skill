@@ -190,6 +190,7 @@ def run_subtitle_job(subtitle_arg: str | Path, args: argparse.Namespace) -> dict
                 bilingual_path=bilingual_srt,
                 ass_path=bilingual_ass,
                 notes_path=bilingual_md,
+                shift_seconds=shift_val,
                 order=args.bilingual_order,
                 force=bool(args.force or args.force_translate),
             )

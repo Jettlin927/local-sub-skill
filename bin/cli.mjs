@@ -81,6 +81,9 @@ Usage:
   npx local-sub-skill setup [--asr-model-dir <dir>] [--skip-whisper]
       Pull Ollama Hy-MT2-1.8B Q4_K_M and Faster-Whisper large-v3-turbo weights.
 
+  npx local-sub-skill sync <input.srt|vtt|ass|ssa> <output.srt> (--reference <subtitles> | --anchor <from=to> [--anchor <from=to>])
+      Match dialogue or supply one or two timestamp pairs, e.g. --anchor 00:00:10.000=00:00:12.500.
+
   npx local-sub-skill translate <input.srt|vtt|ass|ssa> [output.srt] [--source ja|en|ko|fr|de|es|ru|pt|auto] [--target zh|zh-Hant|en|ja|ko|fr|de|es|ru|pt] [--model <ollama-model>] [--shift <sec>] [--bilingual] [--ass] [--notes] [--bilingual-order zh-first|source-first] [--glossary <file>]
       Translate an existing .srt, WebVTT (.vtt), or ASS/SSA (.ass/.ssa) subtitle file offline (with optional timestamp shift + .bilingual.srt/.ass/.md).
 
@@ -126,6 +129,10 @@ function main(argv) {
 
   if (cmd === 'setup') {
     return runPythonScript('setup_local_models.py', rest);
+  }
+
+  if (cmd === 'sync') {
+    return runPythonScript('sync_subtitles.py', rest);
   }
 
   if (cmd === 'translate') {

@@ -445,10 +445,12 @@ def write_bilingual_srt(
     target_path: Path | str,
     bilingual_path: Path | str | None = None,
     order: str = "zh-first",
+    *,
+    shift_seconds: float = 0.0,
 ) -> Path:
     """Write a bilingual `.bilingual.srt` from aligned source and translated subtitles."""
     resolved_out = Path(bilingual_path) if bilingual_path else default_bilingual_path(target_path)
-    cues = build_bilingual_cues(parse_subtitles(source_path), parse_subtitles(target_path), order=order)
+    cues = build_bilingual_cues(shift_cues(parse_subtitles(source_path), shift_seconds), parse_subtitles(target_path), order=order)
     write_srt(resolved_out, cues)
     return resolved_out
 
@@ -458,11 +460,13 @@ def write_bilingual_ass(
     target_path: Path | str,
     ass_path: Path | str | None = None,
     order: str = "zh-first",
+    *,
+    shift_seconds: float = 0.0,
 ) -> Path:
     """Write a styled dual-language `.bilingual.ass` from aligned source and translated subtitles."""
     resolved_out = Path(ass_path) if ass_path else default_ass_path(target_path)
     ass_text = render_bilingual_ass(
-        parse_subtitles(source_path),
+        shift_cues(parse_subtitles(source_path), shift_seconds),
         parse_subtitles(target_path),
         order=order,
         title=resolved_out.stem,
@@ -499,11 +503,13 @@ def write_bilingual_markdown(
     target_path: Path | str,
     notes_path: Path | str | None = None,
     order: str = "zh-first",
+    *,
+    shift_seconds: float = 0.0,
 ) -> Path:
     """Write bilingual `.bilingual.md` reading notes from aligned source and translated subtitles."""
     resolved_out = Path(notes_path) if notes_path else default_notes_path(target_path)
     md_text = render_bilingual_markdown(
-        parse_subtitles(source_path),
+        shift_cues(parse_subtitles(source_path), shift_seconds),
         parse_subtitles(target_path),
         order=order,
         title=strip_subtitle_lang_suffix(resolved_out.stem),
@@ -521,6 +527,7 @@ def materialize_bilingual_outputs(
     notes_path: Path | None = None,
     order: str = "zh-first",
     force: bool = False,
+    shift_seconds: float = 0.0,
 ) -> dict[str, str]:
     """Ensure requested .bilingual.srt, .bilingual.ass, and .bilingual.md exist for a target SRT."""
     outputs: dict[str, str] = {}
@@ -533,7 +540,7 @@ def materialize_bilingual_outputs(
         if out_path is None:
             continue
         if not out_path.exists() or force:
-            writer(source_path, target_path, out_path, order=order)
+            writer(source_path, target_path, out_path, order=order, shift_seconds=shift_seconds)
         outputs[key] = str(out_path)
     return outputs
 

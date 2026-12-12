@@ -109,6 +109,15 @@ test('packed node_modules/.bin entrypoint prints help output on --help', () => {
     assert.match(runRes.stdout, /--model/);
     assert.match(runRes.stdout, /--glossary/);
     assert.match(runRes.stdout, /--shift/);
+    assert.match(runRes.stdout, /local-sub-skill sync/);
+    fs.writeFileSync(path.join(consumerDir, 'in.srt'), '1\n00:00:01,250 --> 00:00:02,000\n你好\n');
+    const synced = spawnSync(binPath, [
+      'sync', 'in.srt', 'out.srt', '--anchor', '00:00:01.250=00:00:02.500',
+    ], { cwd: consumerDir, encoding: 'utf8', ...shellOpts });
+    assert.equal(synced.status, 0, synced.stderr);
+    assert.equal(JSON.parse(synced.stdout).offset_ms, 1250);
+    assert.equal(fs.readFileSync(path.join(consumerDir, 'out.srt'), 'utf8'),
+      '1\n00:00:02,500 --> 00:00:03,250\n你好\n');
     assert.match(runRes.stdout, /\.vtt/);
     assert.match(runRes.stdout, /\.ass/);
     assert.match(runRes.stdout, /--subtitles-only/);
